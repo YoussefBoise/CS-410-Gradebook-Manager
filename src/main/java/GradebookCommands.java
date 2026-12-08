@@ -1,383 +1,548 @@
+
 import java.sql.Connection;
-import java.sql.SQLException;
 import java.sql.PreparedStatement;
 import java.sql.ResultSet;
-import java.util.List;
+import java.sql.SQLException;
+import java.sql.Types;
 import java.text.DecimalFormat;
+import java.util.List;
 
 public class GradebookCommands {
 
     private final Connection connection;
     private Integer activeClassId;
 
-    // Initializes the command handler.
+    // Keeps the database connection for all gradebook commands.
     public GradebookCommands(Connection connection) {
         this.connection = connection;
     }
 
-    // Creates a new class.
+    // Creates a new class in the database.
     public void newClass(List<String> args) throws SQLException {
         String courseName = args.get(0);
         String term = args.get(1);
-        String section = args.get(2);
+        int section = Integer.parseInt(args.get(2));
         String description = args.get(3);
 
-        try (PreparedStatement newClassStatement = connection.prepareStatement(
-                "insert into classes (course_number, term, section_number, class_description) values (?, ?, ?, ?);"
-        )) {
-            connection.setAutoCommit(false);
-            newClassStatement.setString(1, courseName);
-            newClassStatement.setString(2, term);
-            newClassStatement.setString(3, section);
-            newClassStatement.setString(4, description);
-            newClassStatement.executeUpdate();
-            connection.commit();
-        } catch (SQLException e) {
-            System.err.println(e);
-            System.out.println("Failed to create new class");
-            if (connection != null) {
-                try {
-                    System.err.print("Transaction is being rolled back");
-                    connection.rollback();
-                } catch (SQLException excep) {
-                    System.out.println(e + "\nTransaction Rollback Failed");
-                }
-            }
+        if (section <= 0) {
+            throw new IllegalArgumentException("Section must be greater than zero.");
         }
+
+        // MySQL generates class_id automatically.
+        try (PreparedStatement statement = connection.prepareStatement(
+                "INSERT INTO classes (course_number, term, section_number, class_description) " +
+                        "VALUES (?, ?, ?, ?)"
+        )) {
+            statement.setString(1, courseName);
+            statement.setString(2, term);
+            statement.setInt(3, section);
+            statement.setString(4, description);
+            statement.executeUpdate();
+        }
+
+        System.out.println("Class created successfully.");
     }
 
-    // Lists all classes.
+    // Lists classes with the number of students in each one.
     public void listClasses() throws SQLException {
-        ResultSet output;
-        try (PreparedStatement newClassStatement = connection.prepareStatement(
-                "SELECT C.course_number, C.term, C.section_number, C.class_description, COUNT(E.class_id) AS num_students FROM classes C LEFT JOIN enrollment E ON C.class_id = E.class_id GROUP BY C.term ASC, C.course_number ASC;"
-        )) {
-            output = newClassStatement.executeQuery();
-            // Print output
-            while(output.next()){
-                String courseNumber = output.getString("course_number");
-                String term = output.getString("term");
-                String section = output.getString("section_number");
-                String description = output.getString("class_description");
-                int numStudents = output.getInt("num_students");
+        // Group the students by class, then sort the results.
+        String sql = "SELECT C.course_number, C.term, C.section_number, " +
+                "C.class_description, COUNT(E.enrollment_id) AS num_students " +
+                "FROM classes C " +
+                "LEFT JOIN enrollment E ON C.class_id = E.class_id " +
+                "GROUP BY C.class_id " +
+                "ORDER BY C.term ASC, C.course_number ASC, C.section_number ASC";
 
-                String[] row = {courseNumber, term, section, description, String.valueOf(numStudents)};
-                printRow(row);
-            }
-        } catch (SQLException e) {
-            System.err.println(e);
-            System.out.println("Failed to list classes");
-            if (connection != null) {
-                try {
-                    System.err.print("Transaction is being rolled back");
-                    connection.rollback();
-                } catch (SQLException excep) {
-                    System.out.println(e + "\nTransaction Rollback Failed");
-                }
+        try (PreparedStatement statement = connection.prepareStatement(sql);
+             ResultSet output = statement.executeQuery()) {
+            while (output.next()) {
+                printRow(new String[]{
+                        output.getString("course_number"),
+                        output.getString("term"),
+                        output.getString("section_number"),
+                        output.getString("class_description"),
+                        String.valueOf(output.getInt("num_students"))
+                });
             }
         }
     }
 
+    // Finds a class by course number, with optional term and section.
     public void selectClass(List<String> args) throws SQLException {
         String courseName = args.get(0);
-        String term = null;
-        String section = null;
+        String term = args.size() >= 2 ? args.get(1) : null;
+        String section = args.size() >= 3 ? args.get(2) : null;
 
-        try { term = args.get(1); } catch (IndexOutOfBoundsException e) {}
-        try { section = args.get(2); } catch (IndexOutOfBoundsException e) {}
+        // Optional filters are ignored if no value is supplied.
+        String sql = "SELECT class_id, course_number, term, section_number " +
+                "FROM classes WHERE course_number = ? " +
+                "AND term = COALESCE(?, term) " +
+                "AND section_number = COALESCE(?, section_number)";
 
-        try (PreparedStatement selectClassStatement = connection.prepareStatement(
-                // Fixed the column name and made term and section optional.
-                "SELECT class_id, course_number, term, section_number " +
-                        "FROM classes WHERE course_number = ? " +
-                        "AND term = COALESCE(?, term) " +
-                        "AND section_number = COALESCE(?, section_number)"
-        )) {
-            selectClassStatement.setString(1, courseName);
+        try (PreparedStatement statement = connection.prepareStatement(sql)) {
+            statement.setString(1, courseName);
+            statement.setString(2, term);
 
-            // Use the term if one was entered.
-            selectClassStatement.setString(2, term);
-
-            // Use the section if one was entered.
             if (section != null) {
-                selectClassStatement.setInt(3, Integer.parseInt(section));
+                statement.setInt(3, Integer.parseInt(section));
             } else {
-                selectClassStatement.setNull(3, java.sql.Types.INTEGER);
+                statement.setNull(3, Types.INTEGER);
             }
 
-            try (ResultSet output = selectClassStatement.executeQuery()) {
-
-                // Check if the class exists.
+            try (ResultSet output = statement.executeQuery()) {
                 if (!output.next()) {
                     throw new IllegalArgumentException("Class not found.");
                 }
 
                 int selectedId = output.getInt("class_id");
-
-                // Make sure only one class matches.
                 if (output.next()) {
                     throw new IllegalArgumentException(
                             "Multiple classes found. Specify term and section.");
                 }
 
-                // Save the selected class.
                 activeClassId = selectedId;
-                System.out.println("Class selected successfully.");
             }
         }
+
+        System.out.println("Class selected successfully.");
     }
 
-    // Displays the active class.
+    // Shows the selected class and its enrollment count.
     public void showClass() throws SQLException {
-        try {
-            int selectedClass = requireActiveClass();
-            try (PreparedStatement showClassStatement = connection.prepareStatement(
-                    // Get the selected class and count its enrolled students.
-                    "SELECT C.course_number, C.term, C.section_number, " +
-                            "COUNT(E.class_id) AS num_students " +
-                            "FROM classes C " +
-                            "LEFT JOIN enrollment E ON C.class_id = E.class_id " +
-                            "WHERE C.class_id = ? " +
-                            "GROUP BY C.class_id"
-            )) {
-                showClassStatement.setInt(1, selectedClass);
-                ResultSet output = showClassStatement.executeQuery();
+        int selectedClass = requireActiveClass();
 
-                // Move to the first result before reading the class information.
+        // The question mark is filled with the selected class ID.
+        String sql = "SELECT C.course_number, C.term, C.section_number, " +
+                "COUNT(E.enrollment_id) AS num_students " +
+                "FROM classes C " +
+                "LEFT JOIN enrollment E ON C.class_id = E.class_id " +
+                "WHERE C.class_id = ? GROUP BY C.class_id";
+
+        try (PreparedStatement statement = connection.prepareStatement(sql)) {
+            statement.setInt(1, selectedClass);
+            try (ResultSet output = statement.executeQuery()) {
+                // Move to the first row before reading the result.
                 if (!output.next()) {
                     throw new SQLException("Selected class not found.");
                 }
-
-                String courseNumber = output.getString("course_number");
-                String term = output.getString("term");
-                String section = output.getString("section_number");
-                int numStudents = output.getInt("num_students");
-
-                String[] row = {courseNumber, term, section, String.valueOf(numStudents)};
-                printRow(row);
-            } catch (SQLException e) {
-                System.err.println(e);
-                System.out.println("Failed to show class");
+                printRow(new String[]{
+                        output.getString("course_number"),
+                        output.getString("term"),
+                        output.getString("section_number"),
+                        String.valueOf(output.getInt("num_students"))
+                });
             }
-        } catch (IllegalStateException e) {
-            System.out.println(e);
         }
     }
 
-    // Adds a grading category.
+    // Adds a category to the selected class.
     public void addCategory(List<String> args) throws SQLException {
-        // Make sure a class is selected before adding a category.
         int selectedClass = requireActiveClass();
         String type = args.get(0);
-        Integer weight = Integer.valueOf(args.get(1));
-        // Categories need a weight greater than zero.
+        int weight = Integer.parseInt(args.get(1));
+
         if (weight <= 0) {
             throw new IllegalArgumentException(
                     "Category weight must be greater than zero.");
         }
 
-        try (PreparedStatement newCategoryStatement = connection.prepareStatement(
-                "insert into categories (category_type, category_weight, class_id) values (?, ?, ?);"
+        try (PreparedStatement statement = connection.prepareStatement(
+                "INSERT INTO categories (category_type, category_weight, class_id) " +
+                        "VALUES (?, ?, ?)"
         )) {
-            connection.setAutoCommit(false);
-            newCategoryStatement.setString(1, type);
-            newCategoryStatement.setInt(2, weight);
-            newCategoryStatement.setInt(3, selectedClass); // currently selected class not active
-            newCategoryStatement.executeUpdate();
-            connection.commit();
-        } catch (SQLException e) {
-            System.err.println(e);
-            System.out.println("Failed to create new category. Make sure the category doesn't already exist for the class");
-            if (connection != null) {
-                try {
-                    System.err.print("Transaction is being rolled back");
-                    connection.rollback();
-                } catch (SQLException excep) {
-                    System.out.println(e + "\nTransaction Rollback Failed");
-                }
-            }
+            statement.setString(1, type);
+            statement.setInt(2, weight);
+            statement.setInt(3, selectedClass);
+            statement.executeUpdate();
         }
+
+        System.out.println("Category added successfully.");
     }
 
-    // Shows the active class' categories with weights and rescaled percentage
+    // Shows each category's weight and percentage of the total.
     public void showCategories() throws SQLException {
-        try {
-            int selectedClass = requireActiveClass();
-            try (PreparedStatement showCategoriesStatement = connection.prepareStatement(
-                    "SELECT category_type, category_weight, SUM(category_weight) AS summed_weight FROM categories WHERE class_id = ?;"
-            )) {
-                showCategoriesStatement.setInt(1, selectedClass);
-                ResultSet output = showCategoriesStatement.executeQuery();
+        int selectedClass = requireActiveClass();
 
+        // The window sum keeps each category on its own row.
+        String sql = "SELECT category_type, category_weight, " +
+                "SUM(category_weight) OVER () AS summed_weight " +
+                "FROM categories WHERE class_id = ? " +
+                "ORDER BY category_type";
+
+        try (PreparedStatement statement = connection.prepareStatement(sql)) {
+            statement.setInt(1, selectedClass);
+            try (ResultSet output = statement.executeQuery()) {
+                DecimalFormat df = new DecimalFormat("0.##");
                 while (output.next()) {
-                    String type = output.getString("category_type");
                     int weight = output.getInt("category_weight");
                     int summedWeight = output.getInt("summed_weight");
 
-                    DecimalFormat df = new DecimalFormat("###.##");
-                    String[] row = {type, String.valueOf(weight), df.format(weight / summedWeight * 100) + "%"};
-                    printRow(row);
+                    // Use decimal division so the percentage is accurate.
+                    double percentage = summedWeight == 0
+                            ? 0 : (double) weight / summedWeight * 100;
+
+                    printRow(new String[]{
+                            output.getString("category_type"),
+                            String.valueOf(weight),
+                            df.format(percentage) + "%"
+                    });
                 }
-            } catch (SQLException e) {
-                System.err.println(e);
-                System.out.println("Failed to show class categories");
             }
-        } catch (IllegalStateException e) {
-            System.out.println(e);
         }
     }
 
-    // Adds an assignment.
+    // Adds an assignment under a named category in the selected class.
     public void addAssignment(List<String> args) throws SQLException {
+        int selectedClass = requireActiveClass();
         String name = args.get(0);
-        Integer type = Integer.valueOf(args.get(1));
-        Integer points = Integer.valueOf(args.get(2));
-        if (points < 0) {
-            System.out.println("Assignment points must be non-negative");
-            return;
-        }
+        String categoryName = args.get(1);
+        int points = Integer.parseInt(args.get(2));
         String description = args.get(3);
 
-        try (PreparedStatement newAssignmentStatement = connection.prepareStatement(
-                "insert into assignments (assignment_name, assignment_description, points, class_id, category_id) values (?, ?, ?, ?, ?);"
+        if (points <= 0) {
+            throw new IllegalArgumentException(
+                    "Assignment points must be greater than zero.");
+        }
+
+        // Convert the category name to the ID stored in the database.
+        int categoryId;
+        try (PreparedStatement statement = connection.prepareStatement(
+                "SELECT category_id FROM categories " +
+                        "WHERE category_type = ? AND class_id = ?"
         )) {
-            connection.setAutoCommit(false);
-            newAssignmentStatement.setString(1, name);
-            newAssignmentStatement.setString(2, description);
-            newAssignmentStatement.setInt(3, points);
-            newAssignmentStatement.setInt(4, activeClassId);
-            newAssignmentStatement.setInt(5, type);
-            newAssignmentStatement.executeUpdate();
-            connection.commit();
-        } catch (SQLException e) {
-            System.out.println(e);
-            System.out.println("Failed to create new assignment");
-            if (connection != null) {
-                try {
-                    System.err.print("Transaction is being rolled back");
-                    connection.rollback();
-                } catch (SQLException excep) {
-                    System.out.println(e + "\nTransaction Rollback Failed");
+            statement.setString(1, categoryName);
+            statement.setInt(2, selectedClass);
+            try (ResultSet output = statement.executeQuery()) {
+                if (!output.next()) {
+                    throw new IllegalArgumentException("Category not found.");
+                }
+                categoryId = output.getInt("category_id");
+            }
+        }
+
+        try (PreparedStatement statement = connection.prepareStatement(
+                "INSERT INTO assignments " +
+                        "(assignment_name, assignment_description, points, class_id, category_id) " +
+                        "VALUES (?, ?, ?, ?, ?)"
+        )) {
+            statement.setString(1, name);
+            statement.setString(2, description);
+            statement.setInt(3, points);
+            statement.setInt(4, selectedClass);
+            statement.setInt(5, categoryId);
+            statement.executeUpdate();
+        }
+
+        System.out.println("Assignment added successfully.");
+    }
+
+    // Lists every assignment and the total points in its category.
+    public void showAssignments() throws SQLException {
+        int selectedClass = requireActiveClass();
+
+        // The window sum calculates category totals without hiding assignments.
+        String sql = "SELECT A.assignment_name, A.assignment_description, " +
+                "A.points, C.category_type, " +
+                "SUM(A.points) OVER (PARTITION BY A.category_id) AS summed_points " +
+                "FROM assignments A " +
+                "JOIN categories C ON A.category_id = C.category_id " +
+                "WHERE A.class_id = ? " +
+                "ORDER BY C.category_type, A.assignment_name";
+
+        try (PreparedStatement statement = connection.prepareStatement(sql)) {
+            statement.setInt(1, selectedClass);
+            try (ResultSet output = statement.executeQuery()) {
+                while (output.next()) {
+                    printRow(new String[]{
+                            output.getString("assignment_name"),
+                            output.getString("assignment_description"),
+                            output.getString("points"),
+                            output.getString("category_type"),
+                            output.getString("summed_points")
+                    });
                 }
             }
         }
     }
 
-    // Shows the classes categories with weights and rescaled percentage
-    public void showAssignments() throws SQLException {
+    // Creates a student or enrolls an existing student in the selected class.
+    public void addStudent(List<String> args) throws SQLException {
+        int selectedClass = requireActiveClass();
+        String username = args.get(0);
+        int studentId;
+        boolean oldAutoCommit = connection.getAutoCommit();
+
         try {
-            int selectedClass = requireActiveClass();
-            try (PreparedStatement showAssignmentsStatement = connection.prepareStatement(
-                    "SELECT A.assignment_name, A.assignment_description, A.points, C.category_type, SUM(A.points) AS summed_points FROM assignments A JOIN categories C ON A.category_id = C.category_id WHERE A.class_id = ? GROUP BY C.category_type;"
+            // Creating and enrolling a student must succeed together.
+            connection.setAutoCommit(false);
+
+            if (args.size() == 4) {
+                studentId = Integer.parseInt(args.get(1));
+                String last = args.get(2);
+                String first = args.get(3);
+
+                try (PreparedStatement statement = connection.prepareStatement(
+                        "INSERT INTO students (student_id, username, student_name) " +
+                                "VALUES (?, ?, ?)"
+                )) {
+                    statement.setInt(1, studentId);
+                    statement.setString(2, username);
+                    statement.setString(3, first + " " + last);
+                    statement.executeUpdate();
+                }
+            } else {
+                // Find an existing student by username.
+                try (PreparedStatement statement = connection.prepareStatement(
+                        "SELECT student_id FROM students WHERE username = ?"
+                )) {
+                    statement.setString(1, username);
+                    try (ResultSet output = statement.executeQuery()) {
+                        if (!output.next()) {
+                            throw new IllegalArgumentException("Student not found.");
+                        }
+                        studentId = output.getInt("student_id");
+                    }
+                }
+            }
+
+            try (PreparedStatement statement = connection.prepareStatement(
+                    "INSERT INTO enrollment (student_id, class_id) VALUES (?, ?)"
             )) {
-                showAssignmentsStatement.setInt(1, selectedClass);
-                ResultSet output = showAssignmentsStatement.executeQuery();
+                statement.setInt(1, studentId);
+                statement.setInt(2, selectedClass);
+                statement.executeUpdate();
+            }
+
+            connection.commit();
+            System.out.println("Student enrolled successfully.");
+        } catch (SQLException | RuntimeException e) {
+            // Don't leave a student half-created if enrollment fails.
+            try {
+                connection.rollback();
+            } catch (SQLException rollbackError) {
+                e.addSuppressed(rollbackError);
+            }
+            throw e;
+        } finally {
+            connection.setAutoCommit(oldAutoCommit);
+        }
+    }
+
+    // Shows students in the selected class, with an optional search.
+    public void showStudents(List<String> args) throws SQLException {
+        int selectedClass = requireActiveClass();
+        String search = args.isEmpty() ? "" : args.get(0).toLowerCase();
+
+        String sql = """
+                SELECT S.username, S.student_id, S.student_name
+                FROM students S
+                JOIN enrollment E ON S.student_id = E.student_id
+                WHERE E.class_id = ?
+                  AND (? = ''
+                       OR LOWER(S.username) LIKE ?
+                       OR LOWER(S.student_name) LIKE ?)
+                ORDER BY S.student_name, S.username
+                """;
+
+        try (PreparedStatement statement =
+                     connection.prepareStatement(sql)) {
+            statement.setInt(1, selectedClass);
+            statement.setString(2, search);
+            statement.setString(3, "%" + search + "%");
+            statement.setString(4, "%" + search + "%");
+
+            try (ResultSet output = statement.executeQuery()) {
+                boolean found = false;
 
                 while (output.next()) {
-                    String name = output.getString("assignment_name");
-                    String description = output.getString("assignment_description");
-                    int points = output.getInt("points");
-                    int summedPoints = output.getInt("summed_points");
-                    String category = output.getString("category_type");
-
-                    String[] row = {name, description, String.valueOf(points), category, String.valueOf(summedPoints)};
-                    printRow(row);
+                    found = true;
+                    printRow(new String[]{
+                            output.getString("username"),
+                            output.getString("student_id"),
+                            output.getString("student_name")
+                    });
                 }
-            } catch (SQLException e) {
-                System.err.println(e);
-                System.out.println("Failed to show class assignments");
+
+                if (!found) {
+                    System.out.println("No students found.");
+                }
             }
-        } catch (IllegalStateException e) {
-            System.out.println(e);
         }
     }
 
-    // Creates or enrolls a student.
-    public void addStudent(List<String> args) throws SQLException {
-        String name = args.get(0);
-        Integer id = null;
-        String last = null;
-        String first = null;
+    // Records a grade or updates an existing grade.
+    public void grade(List<String> args) throws SQLException {
+        int selectedClass = requireActiveClass();
+
+        String assignment = args.get(0);
+        String username = args.get(1);
+
+        java.math.BigDecimal points;
+
+        // Make sure the entered grade is a valid number.
         try {
-            id = Integer.valueOf(args.get(1));
-            last = args.get(2);
-            first = args.get(3);
-        } catch (IndexOutOfBoundsException e) {}
+            points = new java.math.BigDecimal(args.get(2));
+        } catch (NumberFormatException e) {
+            throw new IllegalArgumentException(
+                    "Grade must be a number.");
+        }
 
-        // if statement to seperate between the two different add-student behaviours
-        if (first != null) {
-            // add-student case where a new student is being created
-            try (PreparedStatement newStudentStatement = connection.prepareStatement(
-                    "insert into students (student_id, username, student_name) values (?, ?, ? ?);"
-            )) {
-                connection.setAutoCommit(false);
-                newStudentStatement.setString(1, name);
-                newStudentStatement.setInt(2, id);
-                newStudentStatement.setString(3, first);
-                newStudentStatement.setString(4, last);
-                newStudentStatement.executeUpdate();
-                connection.commit();
-            } catch (SQLException e) {
-                System.out.println(e);
-                System.out.println("Failed to create new student");
-                if (connection != null) {
-                    try {
-                        System.err.print("Transaction is being rolled back");
-                        connection.rollback();
-                    } catch (SQLException excep) {
-                        System.out.println(e + "\nTransaction Rollback Failed");
-                    }
+        if (points.signum() < 0) {
+            throw new IllegalArgumentException(
+                    "Grade cannot be negative.");
+        }
+
+        // Find the assignment and the student's enrollment.
+        String lookupSql = """
+                SELECT A.assignment_id, A.points, E.enrollment_id
+                FROM assignments A
+                JOIN enrollment E ON E.class_id = A.class_id
+                JOIN students S ON S.student_id = E.student_id
+                WHERE A.class_id = ?
+                  AND A.assignment_name = ?
+                  AND S.username = ?
+                """;
+
+        int assignmentId;
+        int enrollmentId;
+        java.math.BigDecimal maximum;
+
+        try (PreparedStatement statement =
+                     connection.prepareStatement(lookupSql)) {
+            statement.setInt(1, selectedClass);
+            statement.setString(2, assignment);
+            statement.setString(3, username);
+
+            try (ResultSet output = statement.executeQuery()) {
+                if (!output.next()) {
+                    throw new IllegalArgumentException(
+                            "Assignment not found or student not enrolled.");
                 }
+
+                assignmentId = output.getInt("assignment_id");
+                enrollmentId = output.getInt("enrollment_id");
+                maximum = output.getBigDecimal("points");
             }
-        } else {
-            // add-student case where a student is added to a class
-            // Derive student_id from username
-            PreparedStatement getId = connection.prepareStatement(
-                    "SELECT student_id FROM students WHERE username = ?"
-            );
-            getId.setString(1, name);
-            ResultSet output = getId.executeQuery();
-            id = output.getInt("student_id");
-            // Enroll student
-            try (PreparedStatement newStudentStatement = connection.prepareStatement(
-                    "insert into enrollment (student_id, class_id) values (?, ?);"
-            )) {
-                connection.setAutoCommit(false);
-                newStudentStatement.setInt(1, id);
-                newStudentStatement.setInt(2, activeClassId);
-                newStudentStatement.executeUpdate();
-                connection.commit();
-            } catch (SQLException e) {
-                System.out.println(e);
-                System.out.println("Failed to enroll student");
-                if (connection != null) {
-                    try {
-                        System.err.print("Transaction is being rolled back");
-                        connection.rollback();
-                    } catch (SQLException excep) {
-                        System.out.println(e + "\nTransaction Rollback Failed");
-                    }
-                }
+        }
+
+        // Insert a grade or replace the previous one.
+        String gradeSql = """
+                INSERT INTO grades
+                    (enrollment_id, assignment_id, assignment_grade)
+                VALUES (?, ?, ?)
+                ON DUPLICATE KEY UPDATE assignment_grade = ?
+                """;
+
+        try (PreparedStatement statement =
+                     connection.prepareStatement(gradeSql)) {
+            statement.setInt(1, enrollmentId);
+            statement.setInt(2, assignmentId);
+            statement.setBigDecimal(3, points);
+            statement.setBigDecimal(4, points);
+            statement.executeUpdate();
+        }
+
+        System.out.println("Grade saved successfully.");
+
+        // Scores above the assignment maximum are allowed, but warned about.
+        if (points.compareTo(maximum) > 0) {
+            System.out.println("warning: Grade exceeds maximum of "
+                    + maximum.toPlainString() + " points.");
+        }
+    }
+
+    // Displays every assignment and grade for one student.
+    public void studentGrades(List<String> args) throws SQLException {
+        int selectedClass = requireActiveClass();
+        String username = args.get(0);
+
+        // Add your team's single student-grades reporting query here.
+        // Parameter 1: class ID
+        // Parameter 2: username
+        String sql = null;
+
+        if (sql == null) {
+            throw new IllegalStateException(
+                    "student-grades reporting SQL is not finished.");
+        }
+
+        try (PreparedStatement statement =
+                     connection.prepareStatement(sql)) {
+            statement.setInt(1, selectedClass);
+            statement.setString(2, username);
+
+            try (ResultSet output = statement.executeQuery()) {
+                printReport(output);
             }
         }
     }
 
-    // Checks whether a class is selected.
+    // Shows total and attempted grades for all students in the class.
+    public void gradebook() throws SQLException {
+        int selectedClass = requireActiveClass();
+
+        // Add your team's single gradebook reporting query here.
+        // Parameter 1: class ID
+        String sql = null;
+
+        if (sql == null) {
+            throw new IllegalStateException(
+                    "gradebook reporting SQL is not finished.");
+        }
+
+        try (PreparedStatement statement =
+                     connection.prepareStatement(sql)) {
+            statement.setInt(1, selectedClass);
+
+            try (ResultSet output = statement.executeQuery()) {
+                printReport(output);
+            }
+        }
+    }
+
+    // Prints column headings and results from a reporting query.
+    private void printReport(ResultSet output) throws SQLException {
+        java.sql.ResultSetMetaData columns = output.getMetaData();
+        int count = columns.getColumnCount();
+
+        for (int i = 1; i <= count; i++) {
+            System.out.printf("%-20s", columns.getColumnLabel(i));
+        }
+        System.out.println();
+
+        boolean found = false;
+
+        while (output.next()) {
+            found = true;
+
+            for (int i = 1; i <= count; i++) {
+                String value = output.getString(i);
+                System.out.printf("%-20s",
+                        value == null ? "—" : value);
+            }
+            System.out.println();
+        }
+
+        if (!found) {
+            System.out.println("No report data found.");
+        }
+    }
+
+    // Ensures a class was selected before a class-specific command.
     private int requireActiveClass() {
         if (activeClassId == null) {
             throw new IllegalStateException("No class selected.");
         }
-
         return activeClassId;
     }
 
-    // Stylizes the table output
-    private void printRow(String[] args) {
-        for (int i = 0; i < args.length; i++) {
-            if (i != 0) {
+    // Prints a row with each column separated by a vertical bar.
+    private void printRow(String[] values) {
+        for (int i = 0; i < values.length; i++) {
+            if (i > 0) {
                 System.out.print(" | ");
             }
-            System.out.print(args[i]);
+            System.out.print(values[i]);
         }
         System.out.println();
     }

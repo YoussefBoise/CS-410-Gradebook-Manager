@@ -522,24 +522,20 @@ public class GradebookCommands {
         // Parameter 1: class ID
         String sql = """
                 SELECT
-                    S.student_id, 
-                    S.username, 
-                    S.student_name, 
-                    SUM(A.assignment_grade * A.points) / SUM(CASE WHEN G.assignment_grade <> null THEN 0 ELSE A.points END) AS attempted_grade,
-                    SUM(A.assignment_grade * A.points) / SUM(A.points) AS total_grade
+                    S.student_id,
+                    S.username,
+                    S.student_name,
+                    SUM(G.assignment_grade * A.points) / SUM(CASE WHEN G.assignment_grade IS NOT NULL THEN A.points ELSE 0 END) AS attempted_grade,
+                    SUM(G.assignment_grade * A.points) / SUM(A.points) AS total_grade
                     FROM students S
                             JOIN enrollment E ON S.student_id = E.student_id
                             JOIN grades G ON E.enrollment_id = G.enrollment_id
                             JOIN assignments A ON G.assignment_id = A.assignment_id
                             JOIN categories C ON A.category_id = C.category_id
                 WHERE E.class_id = ?
-                ORDER BY S.student_last_name;
+                GROUP BY S.student_id, S.username, S.student_name
+                ORDER BY SUBSTRING_INDEX(TRIM(S.student_name), ' ', -1);
                 """;
-
-        if (sql == null) {
-            throw new IllegalStateException(
-                    "gradebook reporting SQL is not finished.");
-        }
 
         try (PreparedStatement statement =
                      connection.prepareStatement(sql)) {

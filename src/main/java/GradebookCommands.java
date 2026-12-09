@@ -484,28 +484,20 @@ public class GradebookCommands {
                 GROUP BY C.category_type;
                 """,
                 """
-                SELECT S.student_name, SUM(A.assignment_grade * A.points) / SUM(A.points) AS attempted_grade
+                SELECT
+                    S.student_name, 
+                    SUM(A.assignment_grade * A.points) / SUM(CASE WHEN G.assignment_grade <> null THEN 0 ELSE A.points END) AS attempted_grade,
+                    SUM(A.assignment_grade * A.points) / SUM(A.points) AS total_grade
                     FROM students S
                         JOIN enrollment E ON S.student_id = E.student_id
                         JOIN grades G ON E.enrollment_id = G.enrollment_id
                         JOIN assignments A ON G.assignment_id = A.assignment_id
                         JOIN categories C ON A.category_id = C.category_id
                 WHERE E.class_id = ?
-                    AND S.username = ?
-                    AND G.assignment_grade <> null
-                """,
-                """
-                SELECT S.student_name, SUM(A.assignment_grade * A.points) / SUM(A.points) AS total_grade
-                    FROM students S
-                        JOIN enrollment E ON S.student_id = E.student_id
-                        JOIN grades G ON E.enrollment_id = G.enrollment_id
-                        JOIN assignments A ON G.assignment_id = A.assignment_id
-                        JOIN categories C ON A.category_id = C.category_id
-                WHERE E.class_id = ?
-                    AND S.username = ?
+                    AND S.username = ?;
                 """};
 
-        String[] tableTitles = {"Individual Assignments", "Category Subtotals", "Attempted Grade", "Total Grade"};
+        String[] tableTitles = {"Individual Assignments", "Category Subtotals", "Attempted & Total Grades"};
         int titleIndex = 0;
 
         for(String query: sql) {
@@ -528,7 +520,21 @@ public class GradebookCommands {
 
         // Add your team's single gradebook reporting query here.
         // Parameter 1: class ID
-        String sql = null;
+        String sql = """
+                SELECT
+                    S.student_id, 
+                    S.username, 
+                    S.student_name, 
+                    SUM(A.assignment_grade * A.points) / SUM(CASE WHEN G.assignment_grade <> null THEN 0 ELSE A.points END) AS attempted_grade,
+                    SUM(A.assignment_grade * A.points) / SUM(A.points) AS total_grade
+                    FROM students S
+                            JOIN enrollment E ON S.student_id = E.student_id
+                            JOIN grades G ON E.enrollment_id = G.enrollment_id
+                            JOIN assignments A ON G.assignment_id = A.assignment_id
+                            JOIN categories C ON A.category_id = C.category_id
+                WHERE E.class_id = ?
+                ORDER BY S.student_last_name;
+                """;
 
         if (sql == null) {
             throw new IllegalStateException(

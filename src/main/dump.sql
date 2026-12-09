@@ -96,6 +96,7 @@ INSERT INTO grades (enrollment_id, assignment_id, assignment_grade) values (12, 
 INSERT INTO grades (enrollment_id, assignment_id, assignment_grade) values (12, 6, 88);
 INSERT INTO grades (enrollment_id, assignment_id, assignment_grade) values (14, 1, 21);
 INSERT INTO grades (enrollment_id, assignment_id, assignment_grade) values (14, 2, 21);
+INSERT INTO grades (enrollment_id, assignment_id, assignment_grade) values (14, 3, 22);
 INSERT INTO grades (enrollment_id, assignment_id, assignment_grade) values (14, 4, 100);
 INSERT INTO grades (enrollment_id, assignment_id, assignment_grade) values (14, 5, 100);
 INSERT INTO grades (enrollment_id, assignment_id, assignment_grade) values (14, 6, 0);

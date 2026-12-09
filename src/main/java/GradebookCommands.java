@@ -460,6 +460,9 @@ public class GradebookCommands {
         // Add your team's single student-grades reporting query here.
         // Parameter 1: class ID
         // Parameter 2: username
+        // Query 1: All the selected student's assignments and their corresponding category and grade
+        // Query 2: The category grade subtotals of the selected student
+        // Query 3: The student with their current attempted grade and overall grade
         String[] sql = {"""
                 SELECT S.student_name, A.assignment_name, C.category_type, G.assignment_grade
                     FROM students S
@@ -497,6 +500,7 @@ public class GradebookCommands {
                     AND S.username = ?;
                 """};
 
+        // Output table labels for separation (They aren't necessary)
         String[] tableTitles = {"Individual Assignments", "Category Subtotals", "Attempted & Total Grades"};
         int titleIndex = 0;
 

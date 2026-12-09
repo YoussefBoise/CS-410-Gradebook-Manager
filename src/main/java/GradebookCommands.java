@@ -1,3 +1,4 @@
+package main.java;
 
 import java.sql.Connection;
 import java.sql.PreparedStatement;
@@ -459,20 +460,64 @@ public class GradebookCommands {
         // Add your team's single student-grades reporting query here.
         // Parameter 1: class ID
         // Parameter 2: username
-        String sql = null;
+        String[] sql = {"""
+                SELECT S.student_name, A.assignment_name, C.category_type, G.assignment_grade
+                    FROM students S
+                        JOIN enrollment E ON S.student_id = E.student_id
+                        JOIN grades G ON E.enrollment_id = G.enrollment_id
+                        JOIN assignments A ON G.assignment_id = A.assignment_id
+                        JOIN categories C ON A.category_id = C.category_id
+                WHERE E.class_id = ?
+                    AND S.username = ?
+                GROUP BY C.category_type;
+                """,
+                """
+                SELECT S.student_name, C.category_type, C.category_weight, SUM(A.assignment_grade * A.points) / SUM(A.points) AS category_total
+                    FROM students S
+                        JOIN enrollment E ON S.student_id = E.student_id
+                        JOIN grades G ON E.enrollment_id = G.enrollment_id
+                        JOIN assignments A ON G.assignment_id = A.assignment_id
+                        JOIN categories C ON A.category_id = C.category_id
+                WHERE E.class_id = ?
+                    AND S.username = ?
+                    AND G.assignment_grade <> null
+                GROUP BY C.category_type;
+                """,
+                """
+                SELECT S.student_name, SUM(A.assignment_grade * A.points) / SUM(A.points) AS attempted_grade
+                    FROM students S
+                        JOIN enrollment E ON S.student_id = E.student_id
+                        JOIN grades G ON E.enrollment_id = G.enrollment_id
+                        JOIN assignments A ON G.assignment_id = A.assignment_id
+                        JOIN categories C ON A.category_id = C.category_id
+                WHERE E.class_id = ?
+                    AND S.username = ?
+                    AND G.assignment_grade <> null
+                """,
+                """
+                SELECT S.student_name, SUM(A.assignment_grade * A.points) / SUM(A.points) AS total_grade
+                    FROM students S
+                        JOIN enrollment E ON S.student_id = E.student_id
+                        JOIN grades G ON E.enrollment_id = G.enrollment_id
+                        JOIN assignments A ON G.assignment_id = A.assignment_id
+                        JOIN categories C ON A.category_id = C.category_id
+                WHERE E.class_id = ?
+                    AND S.username = ?
+                """};
 
-        if (sql == null) {
-            throw new IllegalStateException(
-                    "student-grades reporting SQL is not finished.");
-        }
+        String[] tableTitles = {"Individual Assignments", "Category Subtotals", "Attempted Grade", "Total Grade"};
+        int titleIndex = 0;
 
-        try (PreparedStatement statement =
-                     connection.prepareStatement(sql)) {
-            statement.setInt(1, selectedClass);
-            statement.setString(2, username);
+        for(String query: sql) {
+            try (PreparedStatement statement =
+                         connection.prepareStatement(query)) {
+                statement.setInt(1, selectedClass);
+                statement.setString(2, username);
 
-            try (ResultSet output = statement.executeQuery()) {
-                printReport(output);
+                try (ResultSet output = statement.executeQuery()) {
+                    System.out.println(tableTitles[titleIndex++]);
+                    printReport(output);
+                }
             }
         }
     }

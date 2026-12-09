@@ -76,7 +76,7 @@ CREATE TABLE grades (
 
 CREATE INDEX idx_grade ON grades(assignment_grade); -- Allows queries for grades to be faster. Useful for grade analysis.
 CREATE INDEX idx_course_num ON classes(course_number); -- Allows queries to use course numbers instead of ids without slowing significantly.
-CREATE INDEX idx_student_name ON students(student_name); -- Allows queries based on names to be faster. Useful if student id is lost.
+CREATE INDEX idx_username ON students(username); -- Allows queries based on names to be faster. Useful if student id is lost.
 CREATE INDEX idx_category_type ON categories(category_type); -- Allows queries based on category types to be faster. Useful if classes want to compare category weights.
 
 DELIMITER |

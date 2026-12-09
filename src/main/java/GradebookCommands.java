@@ -469,10 +469,10 @@ public class GradebookCommands {
                         JOIN categories C ON A.category_id = C.category_id
                 WHERE E.class_id = ?
                     AND S.username = ?
-                GROUP BY C.category_type;
+                ORDER BY C.category_type;
                 """,
                 """
-                SELECT S.student_name, C.category_type, C.category_weight, SUM(A.assignment_grade * A.points) / SUM(A.points) AS category_total
+                SELECT S.student_name, C.category_type, C.category_weight, SUM(G.assignment_grade * A.points) / SUM(A.points) AS category_total
                     FROM students S
                         JOIN enrollment E ON S.student_id = E.student_id
                         JOIN grades G ON E.enrollment_id = G.enrollment_id
@@ -480,14 +480,14 @@ public class GradebookCommands {
                         JOIN categories C ON A.category_id = C.category_id
                 WHERE E.class_id = ?
                     AND S.username = ?
-                    AND G.assignment_grade <> null
-                GROUP BY C.category_type;
+                    AND G.assignment_grade IS NOT NULL
+                GROUP BY C.category_type, C.category_weight;
                 """,
                 """
                 SELECT
-                    S.student_name, 
-                    SUM(A.assignment_grade * A.points) / SUM(CASE WHEN G.assignment_grade <> null THEN 0 ELSE A.points END) AS attempted_grade,
-                    SUM(A.assignment_grade * A.points) / SUM(A.points) AS total_grade
+                    S.student_name,
+                    SUM(G.assignment_grade * A.points) / SUM(CASE WHEN G.assignment_grade IS NOT NULL THEN A.points ELSE 0 END) AS attempted_grade,
+                    SUM(G.assignment_grade * A.points) / SUM(A.points) AS total_grade
                     FROM students S
                         JOIN enrollment E ON S.student_id = E.student_id
                         JOIN grades G ON E.enrollment_id = G.enrollment_id

@@ -74,6 +74,14 @@ CREATE TABLE grades (
     UNIQUE (enrollment_id, assignment_id)
 );
 
+
+ALTER TABLE classes AUTO_INCREMENT = 101;
+ALTER TABLE categories AUTO_INCREMENT = 201;
+ALTER TABLE assignments AUTO_INCREMENT = 301;
+ALTER TABLE enrollment AUTO_INCREMENT = 401;
+ALTER TABLE grades AUTO_INCREMENT = 501;
+ALTER TABLE students AUTO_INCREMENT = 601;
+
 CREATE INDEX idx_grade ON grades(assignment_grade); -- Allows queries for grades to be faster. Useful for grade analysis.
 CREATE INDEX idx_course_num ON classes(course_number); -- Allows queries to use course numbers instead of ids without slowing significantly.
 CREATE INDEX idx_username ON students(username); -- Allows queries based on usernames to be faster. Useful if student id is lost.

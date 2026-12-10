@@ -147,6 +147,6 @@ WHERE E.class_id = ?
 prompt. Gemini, 4 Hydrogen. 8 Dec. 2026.
 
 With it, I changed the following errors in the statements:
-'A.assignment_grade' -> 'G.assignment_grade'
-'<> null' -> 'IS NOT NULL'
+- 'A.assignment_grade' -> 'G.assignment_grade'
+- '<> null' -> 'IS NOT NULL'
 

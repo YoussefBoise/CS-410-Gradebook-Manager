@@ -130,7 +130,8 @@ assignment matches a class_id in the enrollment table.
 ### Braedon Kennedy
 I used Gemini for some debugging for the sql grade reports. 
 I lack the original prompt. The prompt is an estimate.
-"Why is this not filtering properly?
+"Why is this not filtering properly?"
+```mysql
 SELECT
     S.student_name,
     SUM(A.assignment_grade * A.points) / SUM(A.assignment_grade) AS attempted_grade
@@ -141,7 +142,9 @@ SELECT
         JOIN categories C ON A.category_id = C.category_id
 WHERE E.class_id = ?
     AND S.username = ?;
-    AND G.assignment_grade <> null" prompt. Gemini, 4 Hydrogen. 8 Dec. 2026.
+    AND G.assignment_grade <> null
+```
+prompt. Gemini, 4 Hydrogen. 8 Dec. 2026.
 
 With it, I changed the following errors in the statements:
 'A.assignment_grade' -> 'G.assignment_grade'

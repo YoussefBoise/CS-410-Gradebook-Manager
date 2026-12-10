@@ -126,6 +126,7 @@ assignment matches a class_id in the enrollment table.
 
 ## Known Limitations or Not Implemented
 - student-grades <username> is not currently 1 sql query but instead 3
+- Deletes are currently restricted
 
 ## AI Use
 ### Braedon Kennedy

@@ -645,7 +645,13 @@ public class GradebookCommands {
     // Prints a row with each column separated by a vertical bar.
     private void printRow(String[] values) {
         for (int i = 0; i < values.length; i++) {
-            System.out.printf("%-20s", values[i]);
+            String temp = values[i];
+            if(temp == null)
+                temp = "";
+            if(temp.length() > 20){
+                temp = temp.substring(0, 17) + "...";
+            }
+            System.out.printf("%-20s", temp);
         }
         System.out.println();
     }

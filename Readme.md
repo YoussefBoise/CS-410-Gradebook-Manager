@@ -21,6 +21,7 @@ Java command-line gradebook application using MySQL and JDBC.
 - Command parser
 - Implementation of 3 of the sql commands
 - Implementation of the java for the 2 reporting sql commands
+- Debugging/Updating non-reporting sql commands
 - ...
 
 ### For more specific information you can check the GitHub
@@ -29,7 +30,6 @@ Java command-line gradebook application using MySQL and JDBC.
 TODO:
 ### Current Blockers
 - D7 trigger errors (should be fixed)
-- SQL errors in some Java functions
 
 ## Setup Instructions
 TODO: (To be completed)
@@ -108,16 +108,18 @@ It removes the condition where the student matches the username and instead uses
 It then orders the output according to the last name present in the student_name.
 
 ## Indices
-#### grades(assignment_grade)
+### grades(assignment_grade)
 Allows queries for grades to be faster. Useful for grade analysis.
 assignment_grade is used in some of the commands.
-#### classes(course_number)
+### classes(course_number)
 Allows queries to use course numbers instead of ids without slowing significantly.
-#### students(username)
+Can search class by course_number in application.
+### students(username)
 Allows queries based on usernames to be faster. Useful if student id is lost.
 Many commands use username as a search parameter.
-#### categories(category_type)
+### categories(category_type)
 Allows queries based on category types to be faster. Useful if classes want to compare category weights.
+Can search by category_type in application.
 
 ## Enforcement of D7
 We used a Trigger before inserts on grades that checks if the 

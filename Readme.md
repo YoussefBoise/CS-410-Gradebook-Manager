@@ -29,7 +29,6 @@ Java command-line gradebook application using MySQL and JDBC.
 ## Check before turning in
 TODO:
 ### Current Blockers
-- D7 trigger errors (should be fixed)
 
 ## Setup Instructions
 TODO: (To be completed)
@@ -50,7 +49,7 @@ ORDER BY C.category_type;
 ```
 This first statement will print every assignment, along with its category and grade, a student with 
 the specified username in the active class has. An ungraded assignment leaves its grade as null, it 
-is meant for the application to convert it to ungraded.
+is meant for the application to convert it to '-'.
 #### Statement 2: a subtotal per category with its weight
 ```mysql
 SELECT S.student_name, C.category_type, C.category_weight, SUM(G.assignment_grade * A.points) / SUM(A.points) AS category_total

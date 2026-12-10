@@ -60,6 +60,13 @@ public class GradebookCommands {
 
         try (PreparedStatement statement = connection.prepareStatement(sql);
              ResultSet output = statement.executeQuery()) {
+            java.sql.ResultSetMetaData columns = output.getMetaData();
+            int count = columns.getColumnCount();
+
+            for (int i = 1; i <= count; i++) {
+                System.out.printf("%-20s", columns.getColumnLabel(i));
+            }
+            System.out.println();
             while (output.next()) {
                 printRow(new String[]{
                         output.getString("course_number"),
@@ -134,6 +141,13 @@ public class GradebookCommands {
                 if (!output.next()) {
                     throw new SQLException("Selected class not found.");
                 }
+                java.sql.ResultSetMetaData columns = output.getMetaData();
+                int count = columns.getColumnCount();
+
+                for (int i = 1; i <= count; i++) {
+                    System.out.printf("%-20s", columns.getColumnLabel(i));
+                }
+                System.out.println();
                 printRow(new String[]{
                         output.getString("course_number"),
                         output.getString("term"),
@@ -185,6 +199,13 @@ public class GradebookCommands {
         try (PreparedStatement statement = connection.prepareStatement(sql)) {
             statement.setInt(1, selectedClass);
             try (ResultSet output = statement.executeQuery()) {
+                java.sql.ResultSetMetaData columns = output.getMetaData();
+                int count = columns.getColumnCount();
+
+                for (int i = 1; i <= count; i++) {
+                    System.out.printf("%-20s", columns.getColumnLabel(i));
+                }
+                System.out.println();
                 DecimalFormat df = new DecimalFormat("0.##");
                 while (output.next()) {
                     int weight = output.getInt("category_weight");
@@ -271,6 +292,13 @@ public class GradebookCommands {
         try (PreparedStatement statement = connection.prepareStatement(sql)) {
             statement.setInt(1, selectedClass);
             try (ResultSet output = statement.executeQuery()) {
+                java.sql.ResultSetMetaData columns = output.getMetaData();
+                int count = columns.getColumnCount();
+
+                for (int i = 1; i <= count; i++) {
+                    System.out.printf("%-20s", columns.getColumnLabel(i));
+                }
+                System.out.println();
                 while (output.next()) {
                     printRow(new String[]{
                             output.getString("assignment_name"),
@@ -373,6 +401,13 @@ public class GradebookCommands {
             statement.setString(4, "%" + search + "%");
 
             try (ResultSet output = statement.executeQuery()) {
+                java.sql.ResultSetMetaData columns = output.getMetaData();
+                int count = columns.getColumnCount();
+
+                for (int i = 1; i <= count; i++) {
+                    System.out.printf("%-20s", columns.getColumnLabel(i));
+                }
+                System.out.println();
                 boolean found = false;
 
                 while (output.next()) {
@@ -610,10 +645,7 @@ public class GradebookCommands {
     // Prints a row with each column separated by a vertical bar.
     private void printRow(String[] values) {
         for (int i = 0; i < values.length; i++) {
-            if (i > 0) {
-                System.out.print(" | ");
-            }
-            System.out.print(values[i]);
+            System.out.printf("%-20s", values[i]);
         }
         System.out.println();
     }

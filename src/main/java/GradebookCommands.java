@@ -31,8 +31,10 @@ public class GradebookCommands {
 
         // MySQL generates class_id automatically.
         try (PreparedStatement statement = connection.prepareStatement(
-                "INSERT INTO classes (course_number, term, section_number, class_description) " +
-                        "VALUES (?, ?, ?, ?)"
+                """
+                INSERT INTO classes (course_number, term, section_number, class_description)
+                VALUES (?, ?, ?, ?);
+                """
         )) {
             statement.setString(1, courseName);
             statement.setString(2, term);
@@ -47,12 +49,14 @@ public class GradebookCommands {
     // Lists classes with the number of students in each one.
     public void listClasses() throws SQLException {
         // Group the students by class, then sort the results.
-        String sql = "SELECT C.course_number, C.term, C.section_number, " +
-                "C.class_description, COUNT(E.enrollment_id) AS num_students " +
-                "FROM classes C " +
-                "LEFT JOIN enrollment E ON C.class_id = E.class_id " +
-                "GROUP BY C.class_id " +
-                "ORDER BY C.term ASC, C.course_number ASC, C.section_number ASC";
+        String sql = """
+                SELECT C.course_number, C.term, C.section_number,
+                C.class_description, COUNT(E.enrollment_id) AS num_students
+                FROM classes C
+                LEFT JOIN enrollment E ON C.class_id = E.class_id
+                GROUP BY C.class_id
+                ORDER BY C.term ASC, C.course_number ASC, C.section_number ASC;
+                """;
 
         try (PreparedStatement statement = connection.prepareStatement(sql);
              ResultSet output = statement.executeQuery()) {
@@ -75,10 +79,12 @@ public class GradebookCommands {
         String section = args.size() >= 3 ? args.get(2) : null;
 
         // Optional filters are ignored if no value is supplied.
-        String sql = "SELECT class_id, course_number, term, section_number " +
-                "FROM classes WHERE course_number = ? " +
-                "AND term = COALESCE(?, term) " +
-                "AND section_number = COALESCE(?, section_number)";
+        String sql = """
+                SELECT class_id, course_number, term, section_number
+                FROM classes WHERE course_number = ?
+                AND term = COALESCE(?, term)
+                AND section_number = COALESCE(?, section_number);
+                """;
 
         try (PreparedStatement statement = connection.prepareStatement(sql)) {
             statement.setString(1, courseName);
@@ -113,11 +119,13 @@ public class GradebookCommands {
         int selectedClass = requireActiveClass();
 
         // The question mark is filled with the selected class ID.
-        String sql = "SELECT C.course_number, C.term, C.section_number, " +
-                "COUNT(E.enrollment_id) AS num_students " +
-                "FROM classes C " +
-                "LEFT JOIN enrollment E ON C.class_id = E.class_id " +
-                "WHERE C.class_id = ? GROUP BY C.class_id";
+        String sql = """
+                SELECT C.course_number, C.term, C.section_number,
+                COUNT(E.enrollment_id) AS num_students
+                FROM classes C
+                LEFT JOIN enrollment E ON C.class_id = E.class_id
+                WHERE C.class_id = ? GROUP BY C.class_id;
+                """;
 
         try (PreparedStatement statement = connection.prepareStatement(sql)) {
             statement.setInt(1, selectedClass);
@@ -148,8 +156,10 @@ public class GradebookCommands {
         }
 
         try (PreparedStatement statement = connection.prepareStatement(
-                "INSERT INTO categories (category_type, category_weight, class_id) " +
-                        "VALUES (?, ?, ?)"
+                """
+                    INSERT INTO categories (category_type, category_weight, class_id)
+                    VALUES (?, ?, ?);
+                    """
         )) {
             statement.setString(1, type);
             statement.setInt(2, weight);
@@ -165,10 +175,12 @@ public class GradebookCommands {
         int selectedClass = requireActiveClass();
 
         // The window sum keeps each category on its own row.
-        String sql = "SELECT category_type, category_weight, " +
-                "SUM(category_weight) OVER () AS summed_weight " +
-                "FROM categories WHERE class_id = ? " +
-                "ORDER BY category_type";
+        String sql = """
+                SELECT category_type, category_weight,
+                SUM(category_weight) OVER () AS summed_weight
+                FROM categories WHERE class_id = ?
+                ORDER BY category_type;
+                """;
 
         try (PreparedStatement statement = connection.prepareStatement(sql)) {
             statement.setInt(1, selectedClass);
@@ -208,8 +220,10 @@ public class GradebookCommands {
         // Convert the category name to the ID stored in the database.
         int categoryId;
         try (PreparedStatement statement = connection.prepareStatement(
-                "SELECT category_id FROM categories " +
-                        "WHERE category_type = ? AND class_id = ?"
+                """
+                    SELECT category_id FROM categories
+                    WHERE category_type = ? AND class_id = ?;
+                    """
         )) {
             statement.setString(1, categoryName);
             statement.setInt(2, selectedClass);
@@ -222,9 +236,11 @@ public class GradebookCommands {
         }
 
         try (PreparedStatement statement = connection.prepareStatement(
-                "INSERT INTO assignments " +
-                        "(assignment_name, assignment_description, points, class_id, category_id) " +
-                        "VALUES (?, ?, ?, ?, ?)"
+                """
+                    INSERT INTO assignments
+                    (assignment_name, assignment_description, points, class_id, category_id)
+                    VALUES (?, ?, ?, ?, ?)
+                    """
         )) {
             statement.setString(1, name);
             statement.setString(2, description);
@@ -242,13 +258,15 @@ public class GradebookCommands {
         int selectedClass = requireActiveClass();
 
         // The window sum calculates category totals without hiding assignments.
-        String sql = "SELECT A.assignment_name, A.assignment_description, " +
-                "A.points, C.category_type, " +
-                "SUM(A.points) OVER (PARTITION BY A.category_id) AS summed_points " +
-                "FROM assignments A " +
-                "JOIN categories C ON A.category_id = C.category_id " +
-                "WHERE A.class_id = ? " +
-                "ORDER BY C.category_type, A.assignment_name";
+        String sql = """
+                SELECT A.assignment_name, A.assignment_description,
+                A.points, C.category_type,
+                SUM(A.points) OVER (PARTITION BY A.category_id) AS summed_points
+                FROM assignments A
+                JOIN categories C ON A.category_id = C.category_id
+                WHERE A.class_id = ?
+                ORDER BY C.category_type, A.assignment_name;
+                """;
 
         try (PreparedStatement statement = connection.prepareStatement(sql)) {
             statement.setInt(1, selectedClass);
@@ -283,8 +301,10 @@ public class GradebookCommands {
                 String first = args.get(3);
 
                 try (PreparedStatement statement = connection.prepareStatement(
-                        "INSERT INTO students (student_id, username, student_name) " +
-                                "VALUES (?, ?, ?)"
+                        """
+                            INSERT INTO students (student_id, username, student_name)
+                            VALUES (?, ?, ?)
+                            """
                 )) {
                     statement.setInt(1, studentId);
                     statement.setString(2, username);

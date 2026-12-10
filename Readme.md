@@ -26,10 +26,6 @@ Java command-line gradebook application using MySQL and JDBC.
   
 ### For more specific information you can check the GitHub
 
-## Check before turning in
-TODO:
-### Current Blockers
-
 ## Setup Instructions
 
 ### Requirements

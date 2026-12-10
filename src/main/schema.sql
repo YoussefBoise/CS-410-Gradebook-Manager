@@ -76,7 +76,7 @@ CREATE TABLE grades (
 
 CREATE INDEX idx_grade ON grades(assignment_grade); -- Allows queries for grades to be faster. Useful for grade analysis.
 CREATE INDEX idx_course_num ON classes(course_number); -- Allows queries to use course numbers instead of ids without slowing significantly.
-CREATE INDEX idx_username ON students(username); -- Allows queries based on names to be faster. Useful if student id is lost.
+CREATE INDEX idx_username ON students(username); -- Allows queries based on usernames to be faster. Useful if student id is lost.
 CREATE INDEX idx_category_type ON categories(category_type); -- Allows queries based on category types to be faster. Useful if classes want to compare category weights.
 
 DELIMITER |
@@ -89,7 +89,9 @@ BEGIN
 
     SELECT COUNT(*) INTO num_valid
     FROM enrollment E
-        JOIN assignments A on E.class_id = A.class_id;
+        JOIN assignments A on E.class_id = A.class_id
+    WHERE NEW.enrollment_id = E.enrollment_id
+        AND NEW.assignment_id = A.assignment_id;
 
     IF num_valid = 0 THEN
         SIGNAL SQLSTATE '45000'

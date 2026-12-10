@@ -256,3 +256,16 @@ With it, I changed the following errors in the statements:
 - 'A.assignment_grade' -> 'G.assignment_grade'
 - '<> null' -> 'IS NOT NULL'
 
+- ### Youssef Ebed
+
+I used OpenAI ChatGPT to help with Java debugging, testing, troubleshooting MySQL connection issues, and writing and formatting the README setup instructions.
+
+Examples of prompts I used (paraphrased):
+
+"Why isn't my Java program connecting to MySQL?"
+
+"Can you help me debug and test the Java commands?"
+
+"How should I format the setup instructions in the README?"
+
+
